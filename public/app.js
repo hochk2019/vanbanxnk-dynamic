@@ -145,8 +145,25 @@ function renderList(append) {
       if (old) old.remove();
       view.insertAdjacentHTML('beforeend', html);
     } else {
-      view.innerHTML = html || '<p class="empty">Không tìm thấy văn bản nào phù hợp. ' +
-        'Thử bỏ dấu, gõ mã HS dở dang (vd: 3504) hoặc số hiệu (vd: 1397).</p>';
+      // "Ý bạn là" (port từ bản tĩnh): API chỉ trả did_you_mean khi truy
+      // vấn sửa khác gốc VÀ thật sự trả kết quả — bấm là tìm lại ngay.
+      // 0 kết quả: "Ý bạn là: ..."; có kết quả: "Có phải bạn muốn tìm: ...".
+      var dymHtml = data.did_you_mean
+        ? '<p class="did-you-mean">' + (data.results.length ? 'Có phải bạn muốn tìm: ' : 'Ý bạn là: ') +
+          '<button type="button" class="dym-btn" data-q="' + esc(data.did_you_mean) + '">' +
+          esc(data.did_you_mean) + '</button>?</p>'
+        : '';
+      view.innerHTML = dymHtml + (html || '<p class="empty">Không tìm thấy văn bản nào phù hợp. ' +
+        'Thử bỏ dấu, gõ mã HS dở dang (vd: 3504) hoặc số hiệu (vd: 1397).</p>');
+      view.querySelectorAll('.dym-btn').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var q = $('#q');
+          q.value = b.getAttribute('data-q');
+          state.query = b.getAttribute('data-q');
+          hideSuggest();
+          renderList(false);
+        });
+      });
     }
     var shown = view.querySelectorAll('.card').length;
     info.textContent = data.total

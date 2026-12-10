@@ -7,7 +7,10 @@
 //  3. Còn lại: FTS5 MATCH (không dấu, prefix, bm25) trên docs_fts.
 // Bộ lọc: type=loai, chapter=2 chữ số (hoặc 'khong-co-ma'), year=2024...
 // Trả: { total, page, limit, results: [{ma, so_hieu, ngay, loai, mat_hang,
-//        ma_hs, trich_yeu}] }
+//        ma_hs, trich_yeu}], did_you_mean?: string } — did_you_mean chỉ
+// có khi truy vấn gõ sai được sửa thành truy vấn khác mà thật sự trả
+// kết quả (xem lib/did-you-mean.js); frontend hiện ở trang 0 kết quả
+// ("Ý bạn là: ...") và đầu danh sách ("Có phải bạn muốn tìm: ...").
 import {
   json,
   badRequest,
@@ -16,6 +19,7 @@ import {
   isDigitsOnly,
   isHsLike,
 } from "../../lib/api.js";
+import { suggestCorrection } from "../../lib/did-you-mean.js";
 
 const COLS =
   "d.ma, d.so_hieu, d.ngay, d.loai, d.mat_hang, d.ma_hs, d.trich_yeu";
@@ -105,7 +109,16 @@ export async function onRequestGet({ request, env }) {
       )
       .bind(match, ...args, limit, offset)
       .all();
-    return json({ total: total ?? 0, page, limit, results: res.results || [] });
+    // Gợi ý sửa lỗi gõ (nếu có): chỉ khi truy vấn sửa khác gốc VÀ thật
+    // sự trả kết quả với cùng bộ lọc; lỗi ở đây không làm hỏng tìm kiếm.
+    const suggestion = await suggestCorrection(db, q, where, args);
+    return json({
+      total: total ?? 0,
+      page,
+      limit,
+      results: res.results || [],
+      ...(suggestion ? { did_you_mean: suggestion } : {}),
+    });
   } catch (e) {
     // vd: MATCH lỗi cú pháp với từ khóa lạ — không để lộ chi tiết SQL.
     return json({ error: "Không tìm được với từ khóa này" }, 400, 0);
