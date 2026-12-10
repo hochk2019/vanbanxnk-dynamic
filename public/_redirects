@@ -1,0 +1,5 @@
+# NOTE: Pages `_redirects` only matches the PATH, never the hostname, so a
+# domain-level rule like
+#   https://www.vanbanxnk.com/* https://vanbanxnk.com/:splat 301
+# deploys fine but silently does NOTHING (verified 02/12/2026).
+# The www -> apex 301 lives in functions/_middleware.js instead.

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quản trị báo sai — Văn bản XNK</title>
+<meta name="description" content="Danh sách báo sai từ bạn đọc trên trang tra cứu Văn bản XNK.">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img class="brand-logo" src="logo.webp" alt="Logo Văn bản XNK">Văn bản XNK</a>
+    <p class="tagline">Quản trị báo sai từ bạn đọc</p>
+    <nav>
+      <a href="./">Về trang tra cứu</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="admin">
+    <h1>Báo sai từ bạn đọc</h1>
+    <p class="admin-note">Trang này sẽ được khóa bằng Cloudflare Access (chỉ Trang đăng nhập được).
+    Trạng thái: <b>Mới</b> → đang xử lý → <b>Đã sửa</b> hoặc <b>Bỏ qua</b>.</p>
+    <div class="filters">
+      <select id="fStatus" aria-label="Lọc theo trạng thái">
+        <option value="">Tất cả trạng thái</option>
+        <option value="moi">Mới</option>
+        <option value="dang_xem">Đang xem</option>
+        <option value="da_sua">Đã sửa</option>
+        <option value="bo_qua">Bỏ qua</option>
+      </select>
+      <button type="button" id="reloadBtn">Tải lại</button>
+    </div>
+    <p id="adminInfo" class="result-info">Đang tải danh sách…</p>
+    <div id="adminList"></div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Trang quản trị nội bộ của Văn bản XNK — không chia sẻ link này ra ngoài.</p>
+  </div>
+</footer>
+
+<script>
+'use strict';
+var REASON_LABELS = {
+  sai_ma_hs: 'Sai mã HS',
+  sai_so_hieu: 'Sai số hiệu',
+  sai_noi_dung: 'Sai nội dung',
+  link_hong: 'Link hỏng',
+  khac: 'Vấn đề khác'
+};
+var STATUS_LABELS = { moi: 'Mới', dang_xem: 'Đang xem', da_sua: 'Đã sửa', bo_qua: 'Bỏ qua' };
+
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function fmtTime(s) {
+  if (!s) return '—';
+  var d = new Date(s.replace(' ', 'T') + 'Z');
+  return isNaN(d.getTime()) ? s :
+    d.toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric',
+      hour: '2-digit', minute: '2-digit' });
+}
+
+function loadReports() {
+  var status = document.getElementById('fStatus').value;
+  var info = document.getElementById('adminInfo');
+  var list = document.getElementById('adminList');
+  info.textContent = 'Đang tải danh sách…';
+  var url = '/api/reports?limit=200' + (status ? '&status=' + encodeURIComponent(status) : '');
+  fetch(url).then(function (r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).then(function (data) {
+    var rows = data.reports || [];
+    info.textContent = rows.length ? ('Có ' + rows.length + ' báo sai.') : 'Chưa có báo sai nào.';
+    if (!rows.length) { list.innerHTML = ''; return; }
+    var html = '<table class="report-table"><thead><tr>' +
+      '<th>Thời gian</th><th>Văn bản</th><th>Lý do</th><th>Nội dung</th>' +
+      '<th>Liên hệ</th><th>Trạng thái</th></tr></thead><tbody>';
+    rows.forEach(function (r) {
+      html += '<tr><td>' + esc(fmtTime(r.created_at)) + '</td>' +
+        '<td><a href="./#/bai/' + r.ma + '">' + esc(r.so_hieu || ('MA ' + r.ma)) + '</a></td>' +
+        '<td>' + esc(REASON_LABELS[r.reason] || r.reason) + '</td>' +
+        '<td class="report-msg">' + esc(r.message) + '</td>' +
+        '<td>' + esc(r.contact || '—') + '</td>' +
+        '<td><select class="status-select" data-id="' + r.id + '">' +
+        Object.keys(STATUS_LABELS).map(function (s) {
+          return '<option value="' + s + '"' + (s === r.status ? ' selected' : '') + '>' +
+            STATUS_LABELS[s] + '</option>';
+        }).join('') + '</select></td></tr>';
+    });
+    list.innerHTML = html + '</tbody></table>';
+    list.querySelectorAll('.status-select').forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        var id = sel.dataset.id;
+        var old = sel.dataset.prev || sel.value;
+        sel.disabled = true;
+        fetch('/api/reports', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: parseInt(id, 10), status: sel.value })
+        }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+        .then(function (res) {
+          sel.disabled = false;
+          if (!res.ok) {
+            sel.value = old;
+            alert((res.d && res.d.error) || 'Đổi trạng thái chưa được, thử lại sau.');
+          }
+        }).catch(function () {
+          sel.disabled = false;
+          sel.value = old;
+          alert('Lỗi kết nối, thử lại sau.');
+        });
+      });
+      sel.dataset.prev = sel.value;
+    });
+  }).catch(function () {
+    info.textContent = 'Không tải được danh sách, thử tải lại trang.';
+  });
+}
+
+document.getElementById('fStatus').addEventListener('change', loadReports);
+document.getElementById('reloadBtn').addEventListener('click', loadReports);
+loadReports();
+</script>
+</body>
+</html>

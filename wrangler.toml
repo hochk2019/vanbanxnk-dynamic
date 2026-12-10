@@ -1,0 +1,21 @@
+# Văn bản XNK — bản web động trên Cloudflare (Pages + Functions + D1)
+# Bản tĩnh trên Vercel (khaithuehq-site.vercel.app) VẪN CHẠY SONG SONG.
+# File này không đụng tới Vercel, không đụng tới repo GitHub hochk2019/khaithuehq-site.
+#
+# Kiến trúc: Pages host phần tĩnh (public/) — miễn phí, không giới hạn lượt xem;
+# Pages Functions (functions/api/*) chạy API trên cùng origin (không cần CORS);
+# D1 (SQLite) lưu văn bản + chỉ mục FTS5 để tìm kiếm phía máy chủ.
+# Xem README.md để biết các bước deploy.
+name = "vanbanxnk-dynamic"
+compatibility_date = "2026-12-02"
+pages_build_output_dir = "public"
+
+# D1 — điền database_id sau khi chạy `npx wrangler d1 create vanbanxnk`.
+# Lưu ý: bản deploy trên dashboard cũng cần bind D1 tên "DB" trong
+# Pages → Settings → Functions → D1 database bindings (xem README bước 3).
+# Khi chạy local (`npm run dev`, dùng cờ --d1 DB) thì wrangler tự tạo D1 local,
+# không cần database_id thật.
+[[d1_databases]]
+binding = "DB"
+database_name = "vanbanxnk"
+database_id = "732475be-2eb4-4c15-bb7a-32049cf2f737"
